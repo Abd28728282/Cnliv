@@ -588,11 +588,11 @@ function startText(e){e.preventDefault();commitText();const q=pos(e);edObj=null;
 function textProps(t){S.font=t.font;S.bold=t.bold;S.italic=t.italic;S.fs=Math.round(t.fs);setFont(t.font);$('#cB').checked=t.bold;$('#cI').checked=t.italic;syncSize();setColor(t.color)}
 function loadSel(){if(sel.size!==1)return;const o=P().objs.find(o=>sel.has(o.id));if(o&&o.t)textProps(o.t)}
 function editText(o){commitText();edSnap=snap(P());edObj=o;o.hidden=true;render();textProps(o.t);openTa(o.x+4,o.y+4,o.t.text)}
-function cancelText(){if(!ta)return;ta.remove();ta=null;rtx=null;if(edObj){edObj.hidden=false;edObj=null}render()}
+function cancelText(){if(!ta)return;ta.remove();ta=null;if(rtx&&rtx.pobj){const p=P();p.objs=p.objs.filter(x=>x!==rtx.pobj)}rtx=null;if(edObj){edObj.hidden=false;edObj=null}render()}
 function commitText(){
   if(!ta)return;const v=ta.value;ta.remove();ta=null;const p=P(),o=edObj,R=rtx;edObj=null;rtx=null;
   if(R){
-    const r=R.r,sn=snap(p),pt=makePatch(p,r,R.bg);p.objs.unshift({id:oid++,c:pt.c,x:pt.x,y:pt.y,t:null,patch:true});
+    const r=R.r,sn=R.sn||snap(p);if(!R.pobj){const pt=makePatch(p,r,R.bg);p.objs.unshift({id:oid++,c:pt.c,x:pt.x,y:pt.y,t:null,patch:true})}
     if(v.trim()){const T={text:v,fs:tx.fs,font:S.font,bold:S.bold,italic:S.italic,color:S.color,op:1},c=renderText(T),a=v.search(/[\u0590-\u06FF]/),l=v.search(/[A-Za-z]/),rtl=a>=0&&(l<0||a<l),cy=(r.y+r.y1)/2;
       const n={id:oid++,c,x:Math.round(rtl?r.x1-(c.width-4):r.x0-4),y:Math.round(cy-4-tx.fs*.625),t:T};p.objs.push(n);sel.clear();sel.add(n.id)}
     pushHist(sn);render();return;
@@ -854,7 +854,7 @@ async function retextAt(e){
     fm=fi.loaded?'تم تحميل الخط «'+fi.label+'» من الإنترنت':fi.exact?'نفس خط الملف: '+fi.label:'لم أجد الخط «'+fi.orig+'» حتى على الإنترنت — استُخدم خط النظام، يمكنك تغييره'}
   updTb();
   const rtl=/[\u0590-\u06FF]/.test(text),cy=(r.y+r.y1)/2;
-  openTa(r.x0,cy-S.fs*.625,text);rtx={r,bg:an.bg};updTb();ta.style.background=`rgb(${an.bg})`;
+  const sn0=snap(p),pt0=makePatch(p,r,an.bg),po={id:oid++,c:pt0.c,x:pt0.x,y:pt0.y,t:null,patch:true};p.objs.unshift(po);render();openTa(r.x0,cy-S.fs*.625,text);rtx={r,bg:an.bg,sn:sn0,pobj:po};updTb();ta.style.background=`rgb(${an.bg})`;
   if(rtl){tx.x=r.x1-ta.offsetWidth/S.z;applyTaStyle()}
   setTimeout(()=>ta&&ta.select(),40);toast(fm+' · المس خارج الصندوق للتثبيت · فارغ = حذف السطر');
 }
@@ -1074,7 +1074,7 @@ function updPager(){if(view==='read'){$('#pn').textContent=(curRead+1)+' / '+pag
 function layout(){const w=baseW();[...rd.children].forEach(el=>{const p=el._p;el.style.width=w+'px';if(!el._sz)el.style.aspectRatio=(p.pt?p.pt[0]/p.pt[1]:p.w/p.h)})}
 function free(el){el.querySelectorAll('canvas').forEach(c=>c.width=c.height=0);el.replaceChildren();el._r=0;el._t=(el._t||0)+1}
 const MOBr=navigator.maxTouchPoints>0&&Math.min(screen.width,screen.height)<900;
-function prFor(cw,ar){const dpr=devicePixelRatio||1,zf=(window.visualViewport&&visualViewport.scale)||1;let pr=Math.min(dpr*Math.max(1.5,zf*1.25),6);pr=Math.min(pr,Math.sqrt((MOBr?5e6:10e6)/(cw*cw*ar)),4096/cw);const r=Math.max(pr,Math.min(dpr,2));return SCR?Math.min(r,1.3):r}
+function prFor(cw,ar){const dpr=devicePixelRatio||1,zf=(window.visualViewport&&visualViewport.scale)||1;let pr=Math.min(dpr*Math.max(1.5,zf*1.25),WEAK?2:6);pr=Math.min(pr,Math.sqrt((MOBr?(WEAK?3e6:5e6):10e6)/(cw*cw*ar)),4096/cw);const r=Math.max(pr,Math.min(dpr,2));return SCR?Math.min(r,WEAK?1:1.3):r}
 async function renderRP0(el){
   const p=el._p,tok=el._t=(el._t||0)+1;el._r=1;
   try{
@@ -1096,12 +1096,14 @@ async function renderRP0(el){
       el.appendChild(L);const W=arr.map(e=>e.offsetWidth);arr.forEach((e,i)=>{if(W[i]>0&&e._w>0)e.style.transform='scaleX('+e._w/W[i]+')'})}catch(err){console.warn(err)}},{timeout:1000})
   }catch(err){if(tok===el._t)el._r=0}
 }
+const WEAK=!!((navigator.deviceMemory&&navigator.deviceMemory<=4)||(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=4));
 const Q=[];let busy=0,SCR=false,sct;
+function prefetch(){const ch=rd.children;for(let i=Math.max(0,curRead-1);i<=Math.min(ch.length-1,curRead+2);i++){const el=ch[i];if(el&&!el._r&&!el._q){el._w=1;enq(el)}}}
 rd.addEventListener('scroll',()=>{SCR=true;clearTimeout(sct);sct=setTimeout(()=>{SCR=false;[...rd.children].forEach(el=>{if(el._lo&&el._v)enq(el)})},180)},{passive:true});
 function enq(el){if(el._q)return;el._q=1;Q.push(el);pump()}
 async function pump(){if(busy)return;busy=1;
   while(Q.length){const c=rd.scrollTop+rd.clientHeight/2;let bi=0,bd=1e18;Q.forEach((e,i)=>{const d=Math.abs(e.offsetTop+e.offsetHeight/2-c);if(d<bd){bd=d;bi=i}});
-    const el=Q.splice(bi,1)[0];el._q=0;if(!el.isConnected||!el._v)continue;await renderRP0(el);await new Promise(r=>setTimeout(r,0))}
+    const el=Q.splice(bi,1)[0];el._q=0;if(!el.isConnected||(!el._v&&!el._w))continue;await renderRP0(el);el._w=0;await new Promise(r=>setTimeout(r,WEAK?30:0))}
   busy=0}
 function refresh(){[...rd.children].forEach(el=>{if(el._r){if(el._v)enq(el);else free(el)}})}
 const io=new IntersectionObserver(es=>es.forEach(en=>{const el=en.target;el._v=en.isIntersecting;if(el._v&&!el._r)enq(el)}),{root:rd,rootMargin:'60% 0px'});
@@ -1111,13 +1113,13 @@ function buildReader(idx){
   pages.forEach(p=>{const el=document.createElement('div');el.className='rp';el._p=p;rd.appendChild(el)});layout();
   [...rd.children].forEach(el=>{io.observe(el);io2.observe(el)});
   (async()=>{for(const el of [...rd.children]){const p=el._p;if(!p.gp||el._sz)continue;try{const pg=await p.gp(),v=pg.getViewport({scale:1});if(rd.contains(el)){el.style.aspectRatio=v.width+'/'+v.height;el._sz=1}}catch(_){}}})();
-  requestAnimationFrame(()=>{const el=rd.children[curRead];if(el)rd.scrollTop=el.offsetTop-60;updPager();try{rd.focus({preventScroll:true})}catch(_){}});
+  requestAnimationFrame(()=>{const el=rd.children[curRead];if(el)rd.scrollTop=el.offsetTop-60;updPager();prefetch();try{rd.focus({preventScroll:true})}catch(_){}});
 }
 function setView(v,i){commitText();view=v;document.body.classList.toggle('rd',v==='read');
   if(v==='read')buildReader(i==null?ci:i);else{if(i!=null&&pages[i]!==P())show(i);else if(i!=null)showB(i);setTimeout(()=>{fit();upd();updPager()},0)}updPager()}
 function goto(i){i=Math.max(0,Math.min(i,pages.length-1));const el=rd.children[i];if(el)rd.scrollTo({top:el.offsetTop-60,behavior:'smooth'})}
 function rzoom(f){const r=rd.scrollTop/Math.max(1,rd.scrollHeight);RW=Math.max(.6,Math.min(3,RW*f));layout();refresh();rd.scrollTop=r*rd.scrollHeight;updPager()}
-let rf=0;rd.addEventListener('scroll',()=>{if(rf)return;rf=requestAnimationFrame(()=>{rf=0;const ch=rd.children,m=rd.scrollTop+rd.clientHeight*.4;let lo=0,hi=ch.length-1;while(lo<hi){const k=(lo+hi)>>1;if(ch[k].offsetTop+ch[k].offsetHeight>m)hi=k;else lo=k+1}if(lo!==curRead){curRead=lo;updPager()}})},{passive:true});
+let rf=0;rd.addEventListener('scroll',()=>{if(rf)return;rf=requestAnimationFrame(()=>{rf=0;const ch=rd.children,m=rd.scrollTop+rd.clientHeight*.4;let lo=0,hi=ch.length-1;while(lo<hi){const k=(lo+hi)>>1;if(ch[k].offsetTop+ch[k].offsetHeight>m)hi=k;else lo=k+1}if(lo!==curRead){curRead=lo;updPager();prefetch()}})},{passive:true});
 pv.onclick=()=>setView(view==='read'?'edit':'read',view==='read'?curRead:ci);
 $('#tb').addEventListener('click',e=>{if(view==='read'&&e.target.closest('.tl'))setView('edit',curRead)},true);
 const wb=(id,fn)=>{const b=$(id),o=b.onclick;b.onclick=e=>view==='read'?fn(e):o&&o.call(b,e)};
